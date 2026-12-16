@@ -156,6 +156,36 @@ def is_third_party_license_directory(dirname: str) -> bool:
     return any(re.search(mark, dirname_lower) for mark in THIRD_PARTY_LICENSE_DIR_MARKS)
 
 
+def is_in_root_license_directory(file_path: str) -> bool:
+    """
+    判断扫描路径是否位于项目根一级license目录内（任意深度）。
+
+    路径契约与_is_valid_license_path一致：ScanCode记录以扫描根目录名开头
+    （如 json-3.11.3/LICENSES/MIT.txt，或 json-3.11.3.zip-extract/
+    json-3.11.3/LICENSES/MIT.txt前缀形态），剥离-extract前缀后parts[0]为
+    根目录名、parts[1]才是一级目录。深度<=2时无法区分"根名/文件"与
+    "一级目录/文件"（根目录名本身可能含license字样，如
+    license-checker-1.0/README），不启用目录判定。
+
+    注意：此处不做三方许可汇编目录排除——third_party_licenses/等目录内
+    非标准命名的license文件（如Unicode-DFS-2016）版权同样来自license全文，
+    不应进项目版权声明，与cann issue #610的三方排除精神一致。
+
+    用于版权提取的目录级跳过（cann issue #611）：与License段收录的
+    一级目录收录规则、_is_valid_license_path的深度>=3分支保持同一契约。
+
+    Args:
+        file_path: 扫描记录中的文件路径
+
+    Returns:
+        bool: 是否位于项目根一级license目录内
+    """
+    cleaned_parts = [p for p in Path(_clean_scancode_path(file_path)).parts if p]
+    if len(cleaned_parts) < 3:
+        return False
+    return is_license_directory(cleaned_parts[1])
+
+
 def get_license_files_from_root(root_path: Path) -> Set[str]:
     """
     获取项目根目录下的license相关文件的相对路径。

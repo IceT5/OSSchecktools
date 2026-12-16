@@ -202,6 +202,15 @@ ScanCode按原始字节识别license。GBK等非UTF-8文件会被其内部按Lat
    其版权声明不进项目版权（License段已承载全文）。例外：无后缀
    COPYRIGHT是项目自有署名（FreeBSD/NetBSD惯例），版权保留；`.py`、
    `.c`等源码后缀不受影响
+5. 按路径跳过license目录内文件的copyright声明（`is_in_root_license_directory`）：
+   项目根一级license目录（含license字样，如`LICENSES/`）内的文件，即使
+   命名不含license关键词（如`LICENSES/Unicode-DFS-2016`），其版权同样
+   来自license全文，不进项目版权；三方汇编目录（`third_party_licenses/`等）
+   同样适用——与三方排除精神一致，三方汇编内容不作为项目自有信息。
+   路径契约与License段收录的一级目录规则、`_is_valid_license_path`的
+   深度>=3分支一致（ScanCode记录以扫描根目录名开头，剥离`-extract`
+   前缀后`parts[1]`才是一级目录；深度<=2时根目录名本身可能含license
+   字样，如`license-checker-1.0/README`，不启用目录判定避免误伤）
 
 ### 过滤原因
 

@@ -20,6 +20,7 @@ from .config import COPYRIGHT_IGNORED_SUFFIXES, LICENSE_EXTENSIONS
 from .license_extraction import (
     LICENSE_TYPE_QUALIFIER_SUFFIX,
     SPDX_VERSION_SUFFIX,
+    is_in_root_license_directory,
     is_license_file,
 )
 from .logger import info
@@ -94,6 +95,16 @@ def extract_and_duplicate_copyright(
         suffix = Path(file_path).suffix.lower()
 
         if suffix in COPYRIGHT_IGNORED_SUFFIXES:
+            continue
+
+        # 根一级license目录内的文件（如LICENSES/Unicode-DFS-2016，命名不含
+        # license关键词，文件名判定覆盖不到）：目录语义已表明内容是license
+        # 汇编，版权来自全文本身，不再进版权段。三方汇编目录（third_party_
+        # licenses/等）同样适用——与cann issue #610精神一致，三方汇编内容
+        # 不作为项目自有信息。深度<=2不启用目录判定（根目录名可能含license
+        # 字样，如license-checker-1.0/README，避免误伤）。
+        if is_in_root_license_directory(file_path):
+            skipped_license_files += 1
             continue
 
         # license文件的版权声明跳过（License段已承载全文），覆盖四种形态，

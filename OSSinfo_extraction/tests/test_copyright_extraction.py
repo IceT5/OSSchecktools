@@ -221,8 +221,11 @@ class TestLicenseFileCopyrightSkip:
     LICENSE.MIT、LICENSE.html等，走LICENSE_EXTENSIONS白名单）、SPDX
     版本限定符后缀（LICENSE-2.0的".0"、GPL-3.0-only的".0-only"）与
     license类型限定符后缀（COPYING.GPLv2的".gplv2"、COPYING.DUAL的
-    ".dual"）。无后缀COPYRIGHT是项目自有署名（FreeBSD/NetBSD惯例），
-    保留版权；.py/.c/.h等源码后缀的版权保留（防误伤锚定）。
+    ".dual"）。此外按路径判定：根一级license目录内的文件（含非标准命名，
+    如LICENSES/Unicode-DFS-2016，PR #226 P2）跳过，三方汇编目录
+    （third_party_licenses/等）同样适用。无后缀COPYRIGHT是项目自有署名
+    （FreeBSD/NetBSD惯例），保留版权；.py/.c/.h等源码后缀的版权保留
+    （防误伤锚定）。
     """
 
     def test_license_no_suffix_matches_txt_behavior(self, tmp_path):
@@ -327,3 +330,73 @@ class TestLicenseFileCopyrightSkip:
             "Copyright (c) 2021 B",
             "Copyright (c) 2022 C",
         ]
+
+    def test_license_dir_nonstandard_name_skipped(self, tmp_path):
+        """LICENSES/Unicode-DFS-2016类非标准命名（PR #226 P2）不再泄漏版权。"""
+        data = {"files": [
+            fcopy(
+                "proj/LICENSES/Unicode-DFS-2016",
+                "Copyright (c) 2013 Unicode, Inc.",
+            ),
+            fcopy("proj/LICENSES/custom/My-License", "Copyright (c) 2019 Custom Corp"),
+            fcopy("proj/src/main.c", "Copyright (c) 2024 Project Authors"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_third_party_dir_nonstandard_name_skipped(self, tmp_path):
+        """三方汇编目录内非标准命名（third_party_licenses/Unicode-DFS-2016）同样跳过。"""
+        data = {"files": [
+            fcopy(
+                "proj/third_party_licenses/Unicode-DFS-2016",
+                "Copyright (c) 2013 Unicode, Inc.",
+            ),
+            fcopy("proj/src/main.c", "Copyright (c) 2024 Project Authors"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_zip_extract_prefix_path_skipped(self, tmp_path):
+        """-extract前缀形态（proj.zip-extract/proj/LICENSES/...）同样命中目录判定。"""
+        data = {"files": [
+            fcopy(
+                "proj.zip-extract/proj/LICENSES/Unicode-DFS-2016",
+                "Copyright (c) 2013 Unicode, Inc.",
+            ),
+            fcopy("proj/src/main.c", "Copyright (c) 2024 Project Authors"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_two_segment_path_with_license_word_root_kept(self, tmp_path):
+        """深度<=2不启用目录判定：根目录名含license字样时不误伤（防误伤锚定）。"""
+        data = {"files": [
+            fcopy("license-checker-1.0/README", "Copyright (c) 2020 Checker Author"),
+            fcopy("mylicenses/main.py", "Copyright (c) 2021 App Author"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == [
+            "Copyright (c) 2020 Checker Author",
+            "Copyright (c) 2021 App Author",
+        ]
+
+    def test_three_segment_non_license_dir_still_collected(self, tmp_path):
+        """三段路径但一级目录不含license字样（proj/src/main.py）版权保留。"""
+        data = {"files": [
+            fcopy("proj/src/main.py", "Copyright (c) 2024 App Author"),
+            fcopy("proj/docs/notes", "Copyright (c) 2024 Docs Author"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == [
+            "Copyright (c) 2024 App Author",
+            "Copyright (c) 2024 Docs Author",
+        ]
+
+    def test_license_dir_source_file_skipped_by_dir_semantics(self, tmp_path):
+        """license目录内源码文件（LICENSES/helper.py）版权跳过——目录语义优先的
+        有意行为：REUSE规范要求LICENSES/目录不含license文本以外的文件，且
+        License段（非三方时）已全文收录该文件内容。"""
+        data = {"files": [
+            fcopy("proj/LICENSES/helper.py", "Copyright (c) 2019 Helper Author"),
+        ]}
+        assert extract_and_duplicate_copyright(data, tmp_path / "o.txt") == []
