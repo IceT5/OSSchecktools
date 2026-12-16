@@ -44,6 +44,7 @@ from package_builder import (  # noqa: E402
     samplelib_entries,
     spdx_only_entries,
     spdx_suffix_entries,
+    third_party_licenses_dir_entries,
     write_tree,
 )
 
@@ -247,3 +248,9 @@ def run_cli(work_dir: Path, *args: str, env_extra: dict | None = None):
                               errors="replace", cwd=work_dir, env=env, timeout=600)
     except subprocess.TimeoutExpired:
         raise AssertionError("CLI执行超时（>600s）：scancode子进程可能卡死")
+
+
+@pytest.fixture(scope="session")
+def third_party_licenses_zip(pkg_dir) -> Path:
+    """含三方许可汇编目录third_party_licenses/的包（cann issue #610/#611端到端）。"""
+    return make_archive(third_party_licenses_dir_entries(), pkg_dir / "tppkg-1.0.zip")

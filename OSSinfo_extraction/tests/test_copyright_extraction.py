@@ -210,3 +210,57 @@ def test_non_latin_holders_kept(tmp_path):
 ])
 def test_is_meaningful_copyright(value, expected):
     assert _is_meaningful_copyright(value) is expected
+
+
+class TestLicenseFileCopyrightSkip:
+    """license文件内的版权声明不进项目版权（cann issue #611）。
+
+    无后缀license文件（LICENSE、COPYING）与LICENSE.txt走后缀忽略列表的
+    既有行为对齐：同一份文本因命名不同不再产生不同的版权归属。有后缀但
+    后缀不在忽略列表的license命名文件（LICENSE.json等）维持现状
+    （渐进修复边界，后续有真实案例再补后缀）。
+    """
+
+    def test_license_no_suffix_matches_txt_behavior(self, tmp_path):
+        """LICENSE(无后缀)与LICENSE.txt同文本均不进版权，源码版权保留。"""
+        data = {"files": [
+            fcopy("proj/LICENSE", "Copyright (c) 2019 Upstream Corp"),
+            fcopy("proj/LICENSE.txt", "Copyright (c) 2019 Upstream Corp"),
+            fcopy("proj/src/main.c", "Copyright (c) 2024 Project Authors"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_copying_no_suffix_skipped(self, tmp_path):
+        """COPYING(无后缀)同样跳过。"""
+        data = {"files": [fcopy("proj/COPYING", "Copyright (c) 1991 FSF")]}
+        assert extract_and_duplicate_copyright(data, tmp_path / "o.txt") == []
+
+    def test_notice_no_suffix_still_collected(self, tmp_path):
+        """NOTICE(无后缀非license名)的版权维持收集（-p NOTICE场景锚定）。"""
+        data = {"files": [fcopy("proj/NOTICE", "Copyright (c) 2020 Notice Holder")]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2020 Notice Holder"]
+
+    def test_license_named_with_suffix_unchanged(self, tmp_path):
+        """冷门后缀license命名文件维持现状（渐进修复边界）。"""
+        data = {"files": [
+            fcopy("proj/LICENSE.json", "Copyright (c) 2019 A"),
+            fcopy("proj/COPYING.LESSER", "Copyright (c) 1991 FSF"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2019 A", "Copyright (c) 1991 FSF"]
+
+    def test_empty_and_missing_path_tolerated(self, tmp_path):
+        """空path与缺path键的畸形记录不崩溃，版权照常提取（既有容错契约）。"""
+        data = {"files": [
+            fcopy("", "Copyright (c) 2020 A"),
+            {"copyrights": [{"copyright": "Copyright (c) 2021 B"}]},
+            fcopy("src/main.c", "Copyright (c) 2022 C"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == [
+            "Copyright (c) 2020 A",
+            "Copyright (c) 2021 B",
+            "Copyright (c) 2022 C",
+        ]

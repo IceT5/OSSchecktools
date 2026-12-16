@@ -16,8 +16,9 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .logger import info
 from .config import COPYRIGHT_IGNORED_SUFFIXES
+from .license_extraction import is_license_file
+from .logger import info
 
 _COPYRIGHT_MARKER = re.compile(r"(?i)\(c\)|©|copr\.?")
 # 版权特征：对齐ScanCode 32.5.0 COPYRIGHT词元的全部关键字变体
@@ -82,12 +83,20 @@ def extract_and_duplicate_copyright(
 
     unique_records = set()
     duplicated_results = []
+    skipped_license_files = 0
 
     for file_info in data.get("files", []):
         file_path = file_info.get("path", "")
         suffix = Path(file_path).suffix.lower()
 
         if suffix in COPYRIGHT_IGNORED_SUFFIXES:
+            continue
+
+        # 无后缀文件的版权声明：文件名为license形态时跳过（License段已承载全文），
+        # 与LICENSE.txt等后缀形态走忽略列表的行为对齐，消除"同一份文本因命名
+        # 不同导致版权归属漂移"的问题（cann issue #611）
+        if not suffix and is_license_file(Path(file_path).name):
+            skipped_license_files += 1
             continue
 
         for copyright_info in file_info.get("copyrights", []):
@@ -112,6 +121,8 @@ def extract_and_duplicate_copyright(
             f.write(item.strip() + "\n")
 
     info(f"Extracted {len(duplicated_results)} unique records")
+    if skipped_license_files:
+        info(f"Skipped copyright from {skipped_license_files} license-named files")
     info(f"Output written to {output_txt}")
 
     return duplicated_results

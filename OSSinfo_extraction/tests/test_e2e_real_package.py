@@ -405,3 +405,21 @@ class TestCliBehavior:
         assert result.returncode == 0, result.stdout[-2000:]
         assert (tmp_path / "Readme.opensource").exists()
         assert "License: MIT\n" in (tmp_path / "Readme.opensource").read_text(encoding="utf-8")
+
+
+@needs_scancode
+class TestThirdPartyLicenseDir:
+    """三方许可汇编目录排除（cann issue #610/#611端到端）。"""
+
+    def test_third_party_dirs_excluded(self, third_party_licenses_zip, tmp_path):
+        run_extract(third_party_licenses_zip, tmp_path)
+        text = readme_of(tmp_path)
+        # 仅根LICENSE的MIT进入项目license；三方汇编目录的Apache/BSD被排除（#610）
+        assert "License: MIT\n" in text and MIT_MARK in text
+        assert "License: Apache-2.0" not in text
+        assert "License: BSD-3-Clause" not in text
+        # 无后缀LICENSE内的上游版权不进项目版权声明（#611）
+        copyright_txt = (tmp_path / "tppkg-1.0_copyright").read_text(encoding="utf-8")
+        assert "Copyright (c) 2019 Upstream Corp" not in copyright_txt
+        # 项目自身源码版权不受影响
+        assert "Copyright (c) 2024 TpPkg Authors" in copyright_txt

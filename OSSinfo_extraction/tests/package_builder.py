@@ -338,3 +338,25 @@ def write_tree(entries: list, root: Path) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(e.encoded())
     return root
+
+
+def third_party_licenses_dir_entries(top: str = "tppkg-1.0") -> list:
+    """生成含三方许可汇编目录的包（cann issue #610/#611端到端验证）。
+
+    - third_party_licenses/：三方汇编目录（Apache/BSD全文，
+      #610：不被当作项目自身license提取）
+    - 根LICENSE：MIT全文前置真实上游版权行
+      （#611：无后缀license文件的版权不进项目版权声明）
+    - src/app.c：项目自身版权（验证不被误滤）
+    """
+    def rel(path: str) -> str:
+        return f"{top}/{path}"
+
+    license_with_upstream = "Copyright (c) 2019 Upstream Corp\n\n" + license_text("MIT")
+    return [
+        Entry(rel("LICENSE"), license_with_upstream, seq=0),
+        Entry(rel("third_party_licenses/Apache-2.0.txt"), license_text("Apache-2.0"), seq=1),
+        Entry(rel("third_party_licenses/BSD-3-Clause.txt"), license_text("BSD-3-Clause"), seq=2),
+        Entry(rel("src/app.c"),
+              "/* Copyright (c) 2024 TpPkg Authors */\nint main(void){return 0;}\n", seq=3),
+    ]
