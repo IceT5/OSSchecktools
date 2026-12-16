@@ -16,8 +16,12 @@ import re
 import unicodedata
 from pathlib import Path
 
-from .config import COPYRIGHT_IGNORED_SUFFIXES
-from .license_extraction import is_license_file
+from .config import COPYRIGHT_IGNORED_SUFFIXES, LICENSE_EXTENSIONS
+from .license_extraction import (
+    LICENSE_TYPE_QUALIFIER_SUFFIX,
+    SPDX_VERSION_SUFFIX,
+    is_license_file,
+)
 from .logger import info
 
 _COPYRIGHT_MARKER = re.compile(r"(?i)\(c\)|©|copr\.?")
@@ -92,10 +96,27 @@ def extract_and_duplicate_copyright(
         if suffix in COPYRIGHT_IGNORED_SUFFIXES:
             continue
 
-        # 无后缀文件的版权声明：文件名为license形态时跳过（License段已承载全文），
-        # 与LICENSE.txt等后缀形态走忽略列表的行为对齐，消除"同一份文本因命名
-        # 不同导致版权归属漂移"的问题（cann issue #611）
-        if not suffix and is_license_file(Path(file_path).name):
+        # license文件的版权声明跳过（License段已承载全文），覆盖四种形态，
+        # 与LICENSE.txt等文档后缀走忽略列表的行为对齐，消除"同一份文本因
+        # 命名不同导致版权归属漂移"的问题（cann issue #611）：
+        # - 无后缀（LICENSE、COPYING）
+        # - license相关后缀（COPYING.LESSER、LICENSE.MIT、LICENSE.html等，
+        #   走LICENSE_EXTENSIONS白名单）
+        # - SPDX版本限定符后缀（LICENSE-2.0的".0"、GPL-3.0-only的".0-only"）
+        # - license类型限定符后缀（COPYING.GPLv2的".gplv2"、COPYING.GPL2的
+        #   ".gpl2"、COPYING.DUAL的".dual"）
+        # .py/.c/.h等源码后缀不在各集合内，源码版权不受影响；无后缀COPYRIGHT
+        # （FreeBSD/NetBSD等项目自有署名）保留版权，不按license汇编跳过。
+        if (
+            is_license_file(Path(file_path).name)
+            and Path(file_path).stem.lower() != "copyright"
+            and (
+                not suffix
+                or suffix in LICENSE_EXTENSIONS
+                or SPDX_VERSION_SUFFIX.fullmatch(suffix)
+                or LICENSE_TYPE_QUALIFIER_SUFFIX.fullmatch(suffix)
+            )
+        ):
             skipped_license_files += 1
             continue
 

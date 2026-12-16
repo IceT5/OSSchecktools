@@ -215,10 +215,14 @@ def test_is_meaningful_copyright(value, expected):
 class TestLicenseFileCopyrightSkip:
     """license文件内的版权声明不进项目版权（cann issue #611）。
 
-    无后缀license文件（LICENSE、COPYING）与LICENSE.txt走后缀忽略列表的
-    既有行为对齐：同一份文本因命名不同不再产生不同的版权归属。有后缀但
-    后缀不在忽略列表的license命名文件（LICENSE.json等）维持现状
-    （渐进修复边界，后续有真实案例再补后缀）。
+    license命名文件与LICENSE.txt走后缀忽略列表的既有行为对齐：同一份
+    文本因命名不同不再产生不同的版权归属。跳过覆盖四种形态——无后缀
+    （LICENSE、COPYING）、license相关后缀（LICENSE.json、COPYING.LESSER、
+    LICENSE.MIT、LICENSE.html等，走LICENSE_EXTENSIONS白名单）、SPDX
+    版本限定符后缀（LICENSE-2.0的".0"、GPL-3.0-only的".0-only"）与
+    license类型限定符后缀（COPYING.GPLv2的".gplv2"、COPYING.DUAL的
+    ".dual"）。无后缀COPYRIGHT是项目自有署名（FreeBSD/NetBSD惯例），
+    保留版权；.py/.c/.h等源码后缀的版权保留（防误伤锚定）。
     """
 
     def test_license_no_suffix_matches_txt_behavior(self, tmp_path):
@@ -242,14 +246,73 @@ class TestLicenseFileCopyrightSkip:
         records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
         assert records == ["Copyright (c) 2020 Notice Holder"]
 
-    def test_license_named_with_suffix_unchanged(self, tmp_path):
-        """冷门后缀license命名文件维持现状（渐进修复边界）。"""
+    def test_license_named_with_license_extensions_skipped(self, tmp_path):
+        """license相关后缀（LICENSE_EXTENSIONS白名单）均跳过版权。"""
         data = {"files": [
             fcopy("proj/LICENSE.json", "Copyright (c) 2019 A"),
             fcopy("proj/COPYING.LESSER", "Copyright (c) 1991 FSF"),
+            fcopy("proj/LICENSE.MIT", "Copyright (c) 2019 B"),
+            fcopy("proj/LICENSE.APACHE", "Copyright (c) 2004 ASF"),
+            fcopy("proj/LICENSE.html", "Copyright (c) 2019 C"),
+            fcopy("proj/src/main.c", "Copyright (c) 2024 Project Authors"),
         ]}
         records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
-        assert records == ["Copyright (c) 2019 A", "Copyright (c) 1991 FSF"]
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_spdx_version_suffix_skipped(self, tmp_path):
+        """SPDX版本限定符后缀（LICENSE-2.0的.0）跳过版权。"""
+        data = {"files": [
+            fcopy("proj/LICENSE-2.0", "Copyright (c) 2004 ASF"),
+            fcopy("proj/GPL-3.0-only", "Copyright (c) 2007 FSF"),
+            fcopy("proj/src/app.c", "Copyright (c) 2024 Project Authors"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright (c) 2024 Project Authors"]
+
+    def test_license_type_qualifier_suffix_skipped(self, tmp_path):
+        """license类型限定符后缀（COPYING.GPLv2的.gplv2、COPYING.DUAL的.dual）跳过版权。"""
+        data = {"files": [
+            fcopy("proj/COPYING.GPLv2", "Copyright (c) 2007 FSF"),
+            fcopy("proj/COPYING.GPL2", "Copyright (c) 1991 FSF"),
+            fcopy("proj/COPYING.DUAL", "Copyright (c) 2013 Intel"),
+            fcopy("proj/COPYING.LGPLv2.1", "Copyright (c) 1999 FSF"),
+        ]}
+        assert extract_and_duplicate_copyright(data, tmp_path / "o.txt") == []
+
+    def test_copyright_no_suffix_still_collected(self, tmp_path):
+        """无后缀COPYRIGHT（FreeBSD/NetBSD项目自有署名）保留版权，不按license汇编跳过。"""
+        data = {"files": [
+            fcopy("proj/COPYRIGHT", "Copyright 1992-2026 The FreeBSD Project"),
+            fcopy("proj/LICENSE", "Copyright (c) 1991 FSF"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == ["Copyright 1992-2026 The FreeBSD Project"]
+
+    def test_source_code_suffix_still_collected(self, tmp_path):
+        """.py/.c/.gradle等源码后缀的license命名文件版权保留（防误伤锚定）。"""
+        data = {"files": [
+            fcopy("proj/src/license.py", "Copyright (c) 2024 Tool Author"),
+            fcopy("proj/src/copying.c", "Copyright (c) 2024 Driver Author"),
+            fcopy("proj/license.gradle", "Copyright (c) 2024 Build Author"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == [
+            "Copyright (c) 2024 Tool Author",
+            "Copyright (c) 2024 Driver Author",
+            "Copyright (c) 2024 Build Author",
+        ]
+
+    def test_header_and_reuse_override_files_still_collected(self, tmp_path):
+        """license.h（C头文件）与main.py.license（REUSE覆盖文件）版权保留。"""
+        data = {"files": [
+            fcopy("proj/inc/license.h", "Copyright (c) 2024 Sdk Vendor"),
+            fcopy("proj/src/main.py.license", "Copyright (c) 2024 Script Author"),
+        ]}
+        records = extract_and_duplicate_copyright(data, tmp_path / "o.txt")
+        assert records == [
+            "Copyright (c) 2024 Sdk Vendor",
+            "Copyright (c) 2024 Script Author",
+        ]
 
     def test_empty_and_missing_path_tolerated(self, tmp_path):
         """空path与缺path键的畸形记录不崩溃，版权照常提取（既有容错契约）。"""

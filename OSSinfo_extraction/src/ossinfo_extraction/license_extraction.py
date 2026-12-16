@@ -28,6 +28,15 @@ SPDX_VERSION_SUFFIX = re.compile(
     re.IGNORECASE,
 )
 
+# 用于识别精确license关键词后"被误认为文件扩展名"的license类型限定符，
+# 如 FFmpeg COPYING.GPLv2 中的 ".gplv2"、COPYING.GPL2 中的 ".gpl2"、
+# COPYING.LGPL3 中的 ".lgpl3"、COPYING.DUAL 中的 ".dual"。
+# 词+数字文法天然无法匹配 .py/.c/.h 等源码后缀，防误伤。
+LICENSE_TYPE_QUALIFIER_SUFFIX = re.compile(
+    r"\.(?:(?:gpl|lgpl|agpl|fdl|gfdl)v?[0-9]+(?:\.[0-9]+)?|dual)$",
+    re.IGNORECASE,
+)
+
 
 def _is_exact_license_keyword(stem: str) -> bool:
     """

@@ -194,6 +194,14 @@ ScanCode按原始字节识别license。GBK等非UTF-8文件会被其内部按Lat
 1. 从ScanCode扫描结果中提取所有copyright信息
 2. 使用集合（Set）去除重复的copyright声明
 3. 过滤掉文档文件（`.md`, `.rst`, `.txt`, `.adoc`, `.markdown`）中的copyright信息
+4. 跳过license文件的copyright声明：license命名文件（`is_license_file`）且
+   无后缀（LICENSE、COPYING）、后缀在`LICENSE_EXTENSIONS`内
+   （COPYING.LESSER、LICENSE.MIT、LICENSE.html等）、后缀为SPDX版本
+   限定符（LICENSE-2.0的`.0`、GPL-3.0-only的`.0-only`）或后缀为license
+   类型限定符（COPYING.GPLv2的`.gplv2`、COPYING.DUAL的`.dual`）时，
+   其版权声明不进项目版权（License段已承载全文）。例外：无后缀
+   COPYRIGHT是项目自有署名（FreeBSD/NetBSD惯例），版权保留；`.py`、
+   `.c`等源码后缀不受影响
 
 ### 过滤原因
 
@@ -307,6 +315,9 @@ Copyright处理模块，负责：
 - 从扫描结果中提取copyright信息
 - 去除重复的copyright声明
 - 过滤文档文件中的copyright信息
+- 跳过license文件的copyright声明（无后缀、LICENSE_EXTENSIONS后缀、
+  SPDX版本限定符后缀、license类型限定符后缀四种形态；无后缀COPYRIGHT
+  例外保留）
 
 **核心函数：**
 - `extract_and_duplicate_copyright(result_json, output_txt)`：提取并去重copyright信息
