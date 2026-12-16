@@ -27,7 +27,11 @@ from pathlib import Path
 
 import pytest
 
-from ossinfo_extraction.license_extraction import process_license_params
+from ossinfo_extraction.license_extraction import (
+    get_license_files_from_root,
+    is_third_party_license_directory,
+    process_license_params,
+)
 
 SIM_ROOT = "X:/sim/pkg-1.0"
 
@@ -416,3 +420,66 @@ class TestMalformedRecords:
         data = {"files": [rec("pkg-1.0/LICENSE", "MIT")]}
         records = process_license_params(data, None, None, None)
         assert [r["file"] for r in records] == ["pkg-1.0/LICENSE"]
+
+
+class TestThirdPartyLicenseDir:
+    """三方许可汇编目录排除（cann issue #610）。
+
+    third_party_licenses/ 等目录名含license字样，历史上被整体收录为项目
+    license，导致MIT项目被输出为MIT+Apache-2.0双许可；现按命名标记
+    （THIRD_PARTY_LICENSE_DIR_MARKS）在发现层与深度>=3校验层分别排除。
+    自创自身许可目录（license/单数、my-licenses/、licenses/、LICENSES/）
+    不受影响（防漏报锚定）。
+    """
+
+    def test_full_extraction_ignores_third_party_dirs(self):
+        """全量提取：third_party_licenses/ 下的检出不再进入项目license记录。"""
+        files = [
+            rec("pkg-1.0/LICENSE", "MIT"),
+            rec("pkg-1.0/third_party_licenses/Apache-2.0.txt", "Apache-2.0"),
+            rec("pkg-1.0/third-party-licenses/BSD-3-Clause.txt", "BSD-3-Clause"),
+        ]
+        records = process_license_params(scan_data(files), Path(SIM_ROOT))
+        assert [r["spdx_identifier"] for r in records] == ["MIT"]
+
+    def test_licenses_dir_still_accepted(self):
+        """一级LICENSES目录内的文件继续收录（排除仅针对三方标记命名）。"""
+        files = [rec("pkg-1.0/LICENSE", "MIT"),
+                 rec("pkg-1.0/LICENSES/Apache-2.0.txt", "Apache-2.0")]
+        records = process_license_params(scan_data(files), Path(SIM_ROOT))
+        assert {r["spdx_identifier"] for r in records} == {"MIT", "Apache-2.0"}
+
+    def test_discovery_skips_third_party_dir(self, tmp_path):
+        """发现层：get_license_files_from_root 不收录三方标记目录内的文件。"""
+        (tmp_path / "LICENSE").write_text("MIT", encoding="utf-8")
+        third = tmp_path / "third_party_licenses"
+        third.mkdir()
+        (third / "Apache-2.0.txt").write_text("Apache", encoding="utf-8")
+        got = get_license_files_from_root(tmp_path)
+        assert "LICENSE" in got
+        assert "third_party_licenses/Apache-2.0.txt" not in got
+
+    def test_discovery_keeps_self_license_dirs(self, tmp_path):
+        """发现层：自创自身许可目录继续收录（零新增漏报锚定）。
+
+        注：Windows文件系统大小写不敏感，licenses/与LICENSES/在此为同一
+        目录，故大小写变体归并为一条；谓词层的大小写行为由上方变体用例
+        与is_license_directory的lower()语义覆盖。
+        """
+        for dirname in ("license", "my-licenses", "licenses"):
+            d = tmp_path / dirname
+            d.mkdir()
+            (d / "MIT.txt").write_text("MIT", encoding="utf-8")
+        got = get_license_files_from_root(tmp_path)
+        for dirname in ("license", "my-licenses", "licenses"):
+            assert f"{dirname}/MIT.txt" in got
+
+    def test_third_party_predicate_variants(self):
+        """谓词：third族大小写/连接符变体命中；自身目录与普通目录不命中。"""
+        hits = ("third_party_licenses", "THIRD_PARTY_LICENSES", "third-party-licenses",
+                "thirdpartylicenses", "third_parties_licenses")
+        for name in hits:
+            assert is_third_party_license_directory(name), name
+        for name in ("LICENSES", "licenses", "license", "my-licenses",
+                     "licensing", "license_glossary", "docs"):
+            assert not is_third_party_license_directory(name), name

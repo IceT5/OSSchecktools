@@ -157,3 +157,10 @@ COPYRIGHT_IGNORED_SUFFIXES = {
     ".adoc",
     ".markdown",
 }
+
+# 已识别到部分开源项目使用third_party_licenses、THIRD_PARTY_LICENSES、
+# third-party-licenses等thirdparty形态存放三方license文件，需排除。
+# 名单渐进维护：后续识别到新的形态时再行补充。
+THIRD_PARTY_LICENSE_DIR_MARKS = [
+    r"third[-_]?part",
+]

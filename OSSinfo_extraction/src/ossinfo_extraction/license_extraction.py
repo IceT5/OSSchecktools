@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Set, List, Dict, Any, Optional
 
 from .logger import info, warn, debug
-from .config import LICENSE_FILE_PATTERNS, LICENSE_EXTENSIONS
+from .config import LICENSE_FILE_PATTERNS, LICENSE_EXTENSIONS, THIRD_PARTY_LICENSE_DIR_MARKS
 
 # SPDX版本后缀文法：数字版本号 + 可选字母尾（如.3c）+ 可选SPDX限定符
 # （only/or-later/with-例外名，均为SPDX规范定义的封闭集合）。
@@ -129,6 +129,24 @@ def is_license_directory(dirname: str) -> bool:
     return "license" in dirname_lower
 
 
+def is_third_party_license_directory(dirname: str) -> bool:
+    """
+    判断目录名是否为三方件许可汇编目录（third_party_licenses/等）。
+
+    前提：dirname 已通过 is_license_directory（含licen[cs]e字样），本函数
+    在此基础上按命名标记识别"三方许可汇编"。标记清单渐进维护（见
+    THIRD_PARTY_LICENSE_DIR_MARKS），仅收录有真实仓库实例的命名。
+
+    Args:
+        dirname: 目录名
+
+    Returns:
+        bool: 是否是三方许可汇编目录
+    """
+    dirname_lower = dirname.lower()
+    return any(re.search(mark, dirname_lower) for mark in THIRD_PARTY_LICENSE_DIR_MARKS)
+
+
 def get_license_files_from_root(root_path: Path) -> Set[str]:
     """
     获取项目根目录下的license相关文件的相对路径。
@@ -154,8 +172,12 @@ def get_license_files_from_root(root_path: Path) -> Set[str]:
                 if is_license_file(item.name):
                     license_files.add(item.name)
             elif item.is_dir():
-                # 检查目录名是否包含license字样
-                if is_license_directory(item.name):
+                # 含license字样的一级目录收录其中全部文件；
+                # 三方许可汇编目录（third_party_licenses/等）除外（cann issue #610）
+                dirname = item.name
+                if is_license_directory(dirname) and not is_third_party_license_directory(
+                    dirname
+                ):
                     # 收集该目录下的所有文件
                     for sub_item in item.rglob("*"):
                         if sub_item.is_file():
@@ -928,7 +950,11 @@ def _is_valid_license_path(file_path: str, target_license_files: Set[str]) -> bo
         # path_parts[0] 是项目根目录名（如 json-develop）
         # path_parts[1] 必须是 LICENSES 目录
         # path_parts[2:] 是 LICENSES 目录下的文件路径
-        if is_license_directory(path_parts[1]):
+        # 三方许可汇编目录（third_party_licenses/等）虽含license字样，排除（cann issue #610）
+        first_dir = path_parts[1]
+        if is_license_directory(first_dir) and not is_third_party_license_directory(
+            first_dir
+        ):
             # 是项目根目录下的一级LICENSES目录，接受任意深度的文件
             return True
         else:
