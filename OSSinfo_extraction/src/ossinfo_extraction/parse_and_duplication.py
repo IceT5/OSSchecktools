@@ -71,6 +71,45 @@ def _is_meaningful_copyright(value: str) -> bool:
     return _has_meaningful_letters(remainder)
 
 
+def _has_license_file_copyright_suffix(suffix: str) -> bool:
+    """
+    判断文件后缀是否属于license文件形态（版权跳过判定的后缀约束）。
+
+    覆盖四种形态：无后缀（LICENSE、COPYING）、license相关后缀
+    （LICENSE_EXTENSIONS白名单，如COPYING.LESSER、LICENSE.html）、
+    SPDX版本限定符后缀（LICENSE-2.0的".0"、GPL-3.0-only的".0-only"）
+    与license类型限定符后缀（COPYING.GPLv2的".gplv2"、COPYING.DUAL的
+    ".dual"）。.py/.c/.h等源码后缀不在各集合内。
+    """
+    if not suffix:
+        return True
+    return (
+        suffix in LICENSE_EXTENSIONS
+        or SPDX_VERSION_SUFFIX.fullmatch(suffix) is not None
+        or LICENSE_TYPE_QUALIFIER_SUFFIX.fullmatch(suffix) is not None
+    )
+
+
+def _should_skip_copyright_as_license_file(file_path: str, suffix: str) -> bool:
+    """
+    判断文件版权是否按license汇编跳过（License段已承载全文）。
+
+    两条判定路径（cann issue #611）：
+    1. 路径级：根一级license目录内的文件（含非标准命名，如
+       LICENSES/Unicode-DFS-2016），三方汇编目录同样适用
+    2. 文件级：license命名文件（is_license_file）且后缀属于license
+       文件形态（_has_license_file_copyright_suffix）；无后缀COPYRIGHT
+       （FreeBSD/NetBSD等项目自有署名）保留版权，不按license汇编跳过
+    """
+    if is_in_root_license_directory(file_path):
+        return True
+    if not is_license_file(Path(file_path).name):
+        return False
+    if Path(file_path).stem.lower() == "copyright":
+        return False
+    return _has_license_file_copyright_suffix(suffix)
+
+
 def extract_and_duplicate_copyright(
     data: dict,
     output_txt: Path,
@@ -97,37 +136,15 @@ def extract_and_duplicate_copyright(
         if suffix in COPYRIGHT_IGNORED_SUFFIXES:
             continue
 
-        # 根一级license目录内的文件（如LICENSES/Unicode-DFS-2016，命名不含
-        # license关键词，文件名判定覆盖不到）：目录语义已表明内容是license
-        # 汇编，版权来自全文本身，不再进版权段。三方汇编目录（third_party_
-        # licenses/等）同样适用——与cann issue #610精神一致，三方汇编内容
-        # 不作为项目自有信息。深度<=2不启用目录判定（根目录名可能含license
-        # 字样，如license-checker-1.0/README，避免误伤）。
-        if is_in_root_license_directory(file_path):
-            skipped_license_files += 1
-            continue
-
-        # license文件的版权声明跳过（License段已承载全文），覆盖四种形态，
-        # 与LICENSE.txt等文档后缀走忽略列表的行为对齐，消除"同一份文本因
-        # 命名不同导致版权归属漂移"的问题（cann issue #611）：
-        # - 无后缀（LICENSE、COPYING）
-        # - license相关后缀（COPYING.LESSER、LICENSE.MIT、LICENSE.html等，
-        #   走LICENSE_EXTENSIONS白名单）
-        # - SPDX版本限定符后缀（LICENSE-2.0的".0"、GPL-3.0-only的".0-only"）
-        # - license类型限定符后缀（COPYING.GPLv2的".gplv2"、COPYING.GPL2的
-        #   ".gpl2"、COPYING.DUAL的".dual"）
-        # .py/.c/.h等源码后缀不在各集合内，源码版权不受影响；无后缀COPYRIGHT
-        # （FreeBSD/NetBSD等项目自有署名）保留版权，不按license汇编跳过。
-        if (
-            is_license_file(Path(file_path).name)
-            and Path(file_path).stem.lower() != "copyright"
-            and (
-                not suffix
-                or suffix in LICENSE_EXTENSIONS
-                or SPDX_VERSION_SUFFIX.fullmatch(suffix)
-                or LICENSE_TYPE_QUALIFIER_SUFFIX.fullmatch(suffix)
-            )
-        ):
+        # license汇编内容的版权声明跳过（License段已承载全文），与LICENSE.txt
+        # 等文档后缀走忽略列表的行为对齐，消除"同一份文本因命名不同导致版权
+        # 归属漂移"的问题（cann issue #611）。两条判定路径详见
+        # _should_skip_copyright_as_license_file：根一级license目录内文件按
+        # 路径跳过（含非标准命名LICENSES/Unicode-DFS-2016，三方汇编目录同样
+        # 适用）；license命名文件按四种后缀形态跳过。无后缀COPYRIGHT
+        # （FreeBSD/NetBSD等项目自有署名）保留版权；.py/.c/.h等源码后缀
+        # 不在各集合内，源码版权不受影响。
+        if _should_skip_copyright_as_license_file(file_path, suffix):
             skipped_license_files += 1
             continue
 
